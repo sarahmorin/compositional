@@ -143,13 +143,26 @@ pub struct FrameStats {
 /// A recorded trace, ready to be stepped through.
 pub struct Replay<L, D> {
     events: Vec<Event<L, D>>,
+    collapse_repeats: bool,
 }
 
 impl<L: Clone, D: Clone> Replay<L, D> {
     pub fn new(trace: Trace<L, D>) -> Self {
         Self {
             events: trace.events,
+            collapse_repeats: true,
         }
+    }
+
+    /// Whether `frames` folds repeated visits into the frame before them (on by default).
+    ///
+    /// A frame made only of visits to the target already in focus would look exactly like the
+    /// previous frame, apart from heat. When collapsing, such frames are merged into the
+    /// previous one: its event range and visit count grow, and it is rendered after the last
+    /// merged visit, so heat and trail still reflect every visit.
+    pub fn collapse_repeats(mut self, on: bool) -> Self {
+        self.collapse_repeats = on;
+        self
     }
 
     pub fn events(&self) -> &[Event<L, D>] {
@@ -199,34 +212,70 @@ impl<L: Clone, D: Clone> Replay<L, D> {
         ranges
     }
 
-    /// All frames for `step`, rendered with `view`.
+    /// All frames for `step`, rendered with `view`. See `collapse_repeats`.
     pub fn frames(&self, step: &Step<L, D>, view: &ReplayView<L, D>) -> Vec<Frame> {
         let mut model = ReplayModel::new();
         let mut visits = Visits::default();
-        self.frame_ranges(step)
-            .into_iter()
-            .map(|range| {
-                let events = &self.events[range.clone()];
-                let mut changes = Changes::default();
-                for (offset, event) in events.iter().enumerate() {
-                    model.apply(event);
-                    changes.record(event);
-                    if let Event::Focus(Some(target)) = event {
-                        visits.record(*target, range.start + offset);
-                    }
+        let mut frames = Vec::new();
+        // The latest frame stays open (unrendered) so repeated visits can still join it.
+        let mut open: Option<(Range<usize>, Changes)> = None;
+
+        for range in self.frame_ranges(step) {
+            let events = &self.events[range.clone()];
+            let repeat = self.collapse_repeats && open.is_some() && is_repeat(events, &model);
+            if !repeat {
+                if let Some((done, changes)) = open.take() {
+                    frames.push(self.render(done, changes, &model, &visits, view));
                 }
-                let mut snapshot = model.snapshot(view);
-                decorate(&mut snapshot, &model, &changes, &visits);
-                Frame {
-                    caption: caption(events, view),
-                    focus: model.focus(),
-                    stats: changes.stats,
-                    events: range,
-                    snapshot,
+                open = Some((range.start..range.start, Changes::default()));
+            }
+            let (open_range, changes) = open.as_mut().unwrap();
+            for (offset, event) in events.iter().enumerate() {
+                model.apply(event);
+                changes.record(event);
+                if let Event::Focus(Some(target)) = event {
+                    visits.record(*target, range.start + offset);
                 }
-            })
-            .collect()
+            }
+            open_range.end = range.end;
+        }
+        if let Some((done, changes)) = open {
+            frames.push(self.render(done, changes, &model, &visits, view));
+        }
+        frames
     }
+
+    /// The frame for `range`, given the model and visits after its last event.
+    fn render(
+        &self,
+        range: Range<usize>,
+        changes: Changes,
+        model: &ReplayModel<L, D>,
+        visits: &Visits,
+        view: &ReplayView<L, D>,
+    ) -> Frame {
+        let mut snapshot = model.snapshot(view);
+        decorate(&mut snapshot, model, &changes, visits);
+        Frame {
+            caption: caption(&self.events[range.clone()], view),
+            focus: model.focus(),
+            stats: changes.stats,
+            events: range,
+            snapshot,
+        }
+    }
+}
+
+/// Whether `events` only revisit the target already in focus, so applying them changes
+/// nothing visible except heat.
+fn is_repeat<L: Clone, D: Clone>(events: &[Event<L, D>], model: &ReplayModel<L, D>) -> bool {
+    let focus = model.focus();
+    !events.is_empty()
+        && focus.is_some()
+        && events.iter().all(|event| match event {
+            Event::Focus(Some(target)) => Some(model.canonical(*target)) == focus,
+            _ => false,
+        })
 }
 
 // ------------------------------------------------------------------ highlights
@@ -400,7 +449,18 @@ fn caption<L, D>(events: &[Event<L, D>], view: &ReplayView<L, D>) -> String {
     if events.is_empty() {
         return "initial state".into();
     }
-    let lines: Vec<String> = events.iter().filter_map(|e| describe(e, view)).collect();
+    // Consecutive identical lines (e.g. repeated visits) become one line with a count.
+    let mut lines: Vec<(String, usize)> = Vec::new();
+    for line in events.iter().filter_map(|e| describe(e, view)) {
+        match lines.last_mut() {
+            Some((last, n)) if *last == line => *n += 1,
+            _ => lines.push((line, 1)),
+        }
+    }
+    let lines: Vec<String> = lines
+        .into_iter()
+        .map(|(line, n)| if n > 1 { format!("{line} ×{n}") } else { line })
+        .collect();
     if lines.is_empty() {
         return "analysis data updated".into();
     }

@@ -240,3 +240,104 @@ fn model_at_matches_frames() {
         assert_eq!(plain.classes.len(), frame.snapshot.classes.len());
     }
 }
+
+#[test]
+fn repeated_visits_collapse_into_one_frame() {
+    let mut eg = recording();
+    let a = eg.add_term(&term("a")).0.class();
+    let b = eg.add_term(&term("b")).0.class();
+    for class in [a, a, a, b, a] {
+        eg.focus_class(class);
+    }
+    let trace = eg.take_recording().unwrap();
+    let view = ReplayView::new();
+
+    let full = Replay::new(trace.clone()).collapse_repeats(false).frames(&Step::Event, &view);
+    let collapsed = Replay::new(trace).frames(&Step::Event, &view);
+    // initial, add a, add b, visit a x3, visit b, visit a
+    assert_eq!(full.len(), 8);
+    assert_eq!(collapsed.len(), 6);
+
+    let run = &collapsed[3];
+    assert_eq!(run.caption, format!("visit c{a} ×3"));
+    assert_eq!(run.stats.visits, 3);
+    assert_eq!(run.events.len(), 3);
+    // Alternating targets are real changes of focus and stay separate.
+    assert_eq!(collapsed[4].caption, format!("visit c{b}"));
+    assert_eq!(collapsed[5].caption, format!("visit c{a}"));
+    // Frames still tile the whole trace.
+    assert!(collapsed.windows(2).all(|w| w[0].events.end == w[1].events.start));
+}
+
+#[test]
+fn a_revisit_after_a_change_joins_that_change() {
+    let mut eg = recording();
+    let a = eg.add_term(&term("a")).0.class();
+    eg.focus_class(a);
+    eg.add_term(&term("b")); // focus stays on a
+    eg.focus_class(a); // looks identical to the previous frame, apart from heat
+    let replay = Replay::new(eg.take_recording().unwrap());
+    let frames = replay.frames(&Step::Event, &ReplayView::new().display_labels());
+    let last = frames.last().unwrap();
+    assert!(last.caption.starts_with("add n1 b"), "{}", last.caption);
+    assert!(last.caption.ends_with(&format!("visit c{a}")), "{}", last.caption);
+    assert_eq!((last.stats.added, last.stats.visits), (1, 1));
+}
+
+/// Collapsing must not change what heat and trail show: after a merged frame, every
+/// element carries the same layer classes as in the uncollapsed replay at that event.
+#[test]
+fn collapsed_frames_keep_true_heat_and_trail() {
+    let mut rng = Lcg(7);
+    let mut eg = recording();
+    let mut classes = vec![eg.add_term(&term("+(a, b)")).0.class()];
+    for _ in 0..300 {
+        match rng.next(10) {
+            0 => classes.push(eg.add_term(&random_term(&mut rng, 2)).0.class()),
+            1 if classes.len() >= 2 => {
+                eg.union(classes[rng.next(classes.len())], classes[rng.next(classes.len())]);
+                eg.rebuild();
+            }
+            // Visit a recent class, often several times in a row, like a search does.
+            _ => {
+                let class = classes[classes.len() - 1 - rng.next(classes.len().min(3))];
+                for _ in 0..1 + rng.next(4) {
+                    eg.focus_class(class);
+                }
+            }
+        }
+    }
+    let trace = eg.take_recording().unwrap();
+    let view = ReplayView::new();
+    let full = Replay::new(trace.clone()).collapse_repeats(false).frames(&Step::Event, &view);
+    let collapsed = Replay::new(trace).frames(&Step::Event, &view);
+    assert!(collapsed.len() < full.len() * 3 / 4, "{} vs {}", collapsed.len(), full.len());
+
+    let layers = |frame: &Frame| {
+        let keep = |style: &Style| -> Vec<String> {
+            let mut v: Vec<_> = style
+                .classes
+                .iter()
+                .filter(|c| c.starts_with("heat") || c.starts_with("trail") || *c == "focus")
+                .cloned()
+                .collect();
+            v.sort();
+            v
+        };
+        let mut out = Vec::new();
+        for class in &frame.snapshot.classes {
+            out.push((format!("c{}", class.id), keep(&class.style)));
+            for node in &class.nodes {
+                out.push((format!("n{}", node.id), keep(&node.style)));
+            }
+        }
+        out
+    };
+    for frame in &collapsed {
+        let same_point = full.iter().find(|f| f.events.end == frame.events.end).unwrap();
+        assert_eq!(layers(frame), layers(same_point), "frame ending at event {}", frame.events.end);
+        assert_eq!(frame.focus, same_point.focus);
+    }
+    let visits = |frames: &[Frame]| frames.iter().map(|f| f.stats.visits).sum::<usize>();
+    assert_eq!(visits(&collapsed), visits(&full));
+}
