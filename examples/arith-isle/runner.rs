@@ -139,7 +139,7 @@ impl IsleRunner {
             Id::C { c } => self.visit_class(*c),
             Id::NC { n, c } => {
                 self.visit_node(*n);
-                self.visit_class(*c);
+                // self.visit_class(*c);
                 // self.explored.insert(NodeClass::new(*n, *c));
             }
         }
@@ -164,15 +164,29 @@ impl Context for IsleRunner {
     fn extractor_num(&mut self, arg0: &arith::Id, returns: &mut Self::extractor_num_returns) -> () {
         debug!("extractor_num: arg0={:?}", arg0);
         self.visit(arg0);
-        let class = self.egraph.class(arg0.class());
-        for node_id in &class.nodes {
-            let node = self.egraph.get_node(*node_id);
-            match &node.root {
-                Arith::Num(value) => {
-                    debug!("extractor_num: found Num({})", value);
-                    returns.push(*value);
+        match arg0 {
+            Id::C { c } => {
+                let class = self.egraph.class(*c);
+                for node_id in &class.nodes {
+                    let node = self.egraph.get_node(*node_id);
+                    match &node.root {
+                        Arith::Num(value) => {
+                            debug!("extractor_num: found Num({})", value);
+                            returns.push(*value);
+                        }
+                        _ => {}
+                    }
                 }
-                _ => {}
+            }
+            Id::NC { n, c } => {
+                let node = self.egraph.get_node(*n);
+                match &node.root {
+                    Arith::Num(value) => {
+                        debug!("extractor_num: found Num({})", value);
+                        returns.push(*value);
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -194,15 +208,29 @@ impl Context for IsleRunner {
     fn extractor_var(&mut self, arg0: &Id, returns: &mut Self::extractor_var_returns) -> () {
         debug!("extractor_var: arg0={:?}", arg0);
         self.visit(arg0);
-        let class = self.egraph.class(arg0.class());
-        for node_id in &class.nodes {
-            let node = self.egraph.get_node(*node_id);
-            match &node.root {
-                Arith::Var(value) => {
-                    debug!("extractor_var: found Var({})", value);
-                    returns.push(value.clone());
+        match arg0 {
+            Id::C { c } => {
+                let class = self.egraph.class(*c);
+                for node_id in &class.nodes {
+                    let node = self.egraph.get_node(*node_id);
+                    match &node.root {
+                        Arith::Var(value) => {
+                            debug!("extractor_var: found Var({})", value);
+                            returns.push(value.clone());
+                        }
+                        _ => {}
+                    }
                 }
-                _ => {}
+            }
+            Id::NC { n, c } => {
+                let node = self.egraph.get_node(*n);
+                match &node.root {
+                    Arith::Var(value) => {
+                        debug!("extractor_var: found Var({})", value);
+                        returns.push(value.clone());
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -226,18 +254,35 @@ impl Context for IsleRunner {
     fn extractor_add(&mut self, arg0: &Id, returns: &mut Self::extractor_add_returns) -> () {
         debug!("extractor_add: arg0={:?}", arg0);
         self.visit(arg0);
-        let nodes = self.egraph.class(arg0.class()).nodes.clone();
-        for node_id in nodes {
-            let node = self.egraph.get_node(node_id);
-            match &node.root {
-                Arith::Add => {
-                    debug!(
-                        "extractor_add: found Add({:?}, {:?})",
-                        node.children[0], node.children[1]
-                    );
-                    returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
+        match arg0 {
+            Id::C { c } => {
+                let class = self.egraph.class(*c);
+                for node_id in &class.nodes {
+                    let node = self.egraph.get_node(*node_id);
+                    match &node.root {
+                        Arith::Add => {
+                            debug!(
+                                "extractor_add: found Add({:?}, {:?})",
+                                node.children[0], node.children[1]
+                            );
+                            returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
+                        }
+                        _ => {}
+                    }
                 }
-                _ => {}
+            }
+            Id::NC { n, c } => {
+                let node = self.egraph.get_node(*n);
+                match &node.root {
+                    Arith::Add => {
+                        debug!(
+                            "extractor_add: found Add({:?}, {:?})",
+                            node.children[0], node.children[1]
+                        );
+                        returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -267,18 +312,35 @@ impl Context for IsleRunner {
     fn extractor_mul(&mut self, arg0: &Id, returns: &mut Self::extractor_mul_returns) -> () {
         debug!("extractor_mul: arg0={:?}", arg0);
         self.visit(arg0);
-        let class = self.egraph.class(arg0.class());
-        for node_id in &class.nodes {
-            let node = self.egraph.get_node(*node_id);
-            match &node.root {
-                Arith::Mul => {
-                    debug!(
-                        "extractor_mul: found Mul({:?}, {:?})",
-                        node.children[0], node.children[1]
-                    );
-                    returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
+        match arg0 {
+            Id::C { c } => {
+                let class = self.egraph.class(*c);
+                for node_id in &class.nodes {
+                    let node = self.egraph.get_node(*node_id);
+                    match &node.root {
+                        Arith::Mul => {
+                            debug!(
+                                "extractor_mul: found Mul({:?}, {:?})",
+                                node.children[0], node.children[1]
+                            );
+                            returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
+                        }
+                        _ => {}
+                    }
                 }
-                _ => {}
+            }
+            Id::NC { n, c } => {
+                let node = self.egraph.get_node(*n);
+                match &node.root {
+                    Arith::Mul => {
+                        debug!(
+                            "extractor_mul: found Mul({:?}, {:?})",
+                            node.children[0], node.children[1]
+                        );
+                        returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
+                    }
+                    _ => {}
+                }
             }
         }
     }
