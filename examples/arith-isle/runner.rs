@@ -166,8 +166,9 @@ impl Context for IsleRunner {
         self.visit(arg0);
         match arg0 {
             Id::C { c } => {
-                let class = self.egraph.class(*c);
-                for node_id in &class.nodes {
+                let nodes = self.egraph.class(*c).nodes.clone();
+                for node_id in &nodes {
+                    self.visit_node(*node_id);
                     let node = self.egraph.get_node(*node_id);
                     match &node.root {
                         Arith::Num(value) => {
@@ -210,10 +211,10 @@ impl Context for IsleRunner {
         self.visit(arg0);
         match arg0 {
             Id::C { c } => {
-                let class = self.egraph.class(*c);
-                for node_id in &class.nodes {
-                    let node = self.egraph.get_node(*node_id);
-                    match &node.root {
+                let nodes = self.egraph.class(*c).nodes.clone();
+                for node_id in &nodes {
+                    self.visit_node(*node_id);
+                    match &self.egraph.get_node(*node_id).root {
                         Arith::Var(value) => {
                             debug!("extractor_var: found Var({})", value);
                             returns.push(value.clone());
@@ -256,8 +257,9 @@ impl Context for IsleRunner {
         self.visit(arg0);
         match arg0 {
             Id::C { c } => {
-                let class = self.egraph.class(*c);
-                for node_id in &class.nodes {
+                let nodes = self.egraph.class(*c).nodes.clone();
+                for node_id in &nodes {
+                    self.visit_node(*node_id);
                     let node = self.egraph.get_node(*node_id);
                     match &node.root {
                         Arith::Add => {
@@ -314,8 +316,9 @@ impl Context for IsleRunner {
         self.visit(arg0);
         match arg0 {
             Id::C { c } => {
-                let class = self.egraph.class(*c);
-                for node_id in &class.nodes {
+                let nodes = self.egraph.class(*c).nodes.clone();
+                for node_id in &nodes {
+                    self.visit_node(*node_id);
                     let node = self.egraph.get_node(*node_id);
                     match &node.root {
                         Arith::Mul => {

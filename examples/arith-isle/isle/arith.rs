@@ -142,10 +142,10 @@ pub fn constructor_new_child<C: Context>(
     returns: &mut (impl Extend<Id> + Length),
 ) -> () {
     let mut v1 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-    &constructor_explore_filtered(ctx, arg0, &mut v1);
+    &constructor_explore(ctx, arg0, &mut v1);
     let mut v1 = v1.into_context_iter();
     while let Some(v2) = v1.next(ctx) {
-        // Rule at examples/arith-isle/isle/arith.isle line 176.
+        // Rule at examples/arith-isle/isle/arith.isle line 132.
         returns.extend(Some(v2));
         if returns.len() >= MAX_ISLE_RETURNS { return; }
     }
@@ -165,109 +165,89 @@ pub fn constructor_explore<C: Context>(
         &C::constructor_num(ctx, v2, &mut v3);
         let mut v3 = v3.into_context_iter();
         while let Some(v4) = v3.next(ctx) {
-            let mut v5 = C::constructor_mark_explored_returns::default();
-            &C::constructor_mark_explored(ctx, &v4, &mut v5);
+            let mut v5 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+            &constructor_rewrite(ctx, &v4, &mut v5);
             let mut v5 = v5.into_context_iter();
             while let Some(v6) = v5.next(ctx) {
-                let mut v7 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-                &constructor_rewrite(ctx, &v6, &mut v7);
-                let mut v7 = v7.into_context_iter();
-                while let Some(v8) = v7.next(ctx) {
-                    let v9 = &C::constructor_rebuild(ctx, &v8);
-                    // Rule at examples/arith-isle/isle/arith.isle line 152.
-                    returns.extend(Some(v9.clone()));
-                    if returns.len() >= MAX_ISLE_RETURNS { return; }
-                }
+                let v7 = &C::constructor_rebuild(ctx, &v6);
+                // Rule at examples/arith-isle/isle/arith.isle line 109.
+                returns.extend(Some(v7.clone()));
+                if returns.len() >= MAX_ISLE_RETURNS { return; }
             }
         }
     }
-    let mut v10 = C::extractor_var_returns::default();
-    C::extractor_var(ctx, arg0, &mut v10);
-    let mut v10 = v10.into_context_iter();
-    while let Some(v11) = v10.next(ctx) {
-        let mut v12 = C::constructor_var_returns::default();
-        &C::constructor_var(ctx, v11, &mut v12);
-        let mut v12 = v12.into_context_iter();
-        while let Some(v13) = v12.next(ctx) {
-            let mut v14 = C::constructor_mark_explored_returns::default();
-            &C::constructor_mark_explored(ctx, &v13, &mut v14);
-            let mut v14 = v14.into_context_iter();
-            while let Some(v15) = v14.next(ctx) {
-                let mut v16 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-                &constructor_rewrite(ctx, &v15, &mut v16);
-                let mut v16 = v16.into_context_iter();
-                while let Some(v17) = v16.next(ctx) {
-                    let v18 = &C::constructor_rebuild(ctx, &v17);
-                    // Rule at examples/arith-isle/isle/arith.isle line 157.
-                    returns.extend(Some(v18.clone()));
-                    if returns.len() >= MAX_ISLE_RETURNS { return; }
-                }
+    let mut v8 = C::extractor_var_returns::default();
+    C::extractor_var(ctx, arg0, &mut v8);
+    let mut v8 = v8.into_context_iter();
+    while let Some(v9) = v8.next(ctx) {
+        let mut v10 = C::constructor_var_returns::default();
+        &C::constructor_var(ctx, v9, &mut v10);
+        let mut v10 = v10.into_context_iter();
+        while let Some(v11) = v10.next(ctx) {
+            let mut v12 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+            &constructor_rewrite(ctx, &v11, &mut v12);
+            let mut v12 = v12.into_context_iter();
+            while let Some(v13) = v12.next(ctx) {
+                let v14 = &C::constructor_rebuild(ctx, &v13);
+                // Rule at examples/arith-isle/isle/arith.isle line 114.
+                returns.extend(Some(v14.clone()));
+                if returns.len() >= MAX_ISLE_RETURNS { return; }
             }
         }
     }
-    let mut v19 = C::extractor_add_returns::default();
-    C::extractor_add(ctx, arg0, &mut v19);
-    let mut v19 = v19.into_context_iter();
-    while let Some(v20) = v19.next(ctx) {
-        let mut v23 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-        &constructor_explore_filtered(ctx, &v20.0, &mut v23);
-        let mut v23 = v23.into_context_iter();
-        while let Some(v24) = v23.next(ctx) {
-            let mut v25 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-            &constructor_explore_filtered(ctx, &v20.1, &mut v25);
-            let mut v25 = v25.into_context_iter();
-            while let Some(v26) = v25.next(ctx) {
-                let mut v27 = C::constructor_add_returns::default();
-                &C::constructor_add(ctx, &v24, &v26, &mut v27);
-                let mut v27 = v27.into_context_iter();
-                while let Some(v28) = v27.next(ctx) {
-                    let mut v29 = C::constructor_mark_explored_returns::default();
-                    &C::constructor_mark_explored(ctx, &v28, &mut v29);
-                    let mut v29 = v29.into_context_iter();
-                    while let Some(v30) = v29.next(ctx) {
-                        let mut v31 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-                        &constructor_rewrite(ctx, &v30, &mut v31);
-                        let mut v31 = v31.into_context_iter();
-                        while let Some(v32) = v31.next(ctx) {
-                            let v33 = &C::constructor_rebuild(ctx, &v32);
-                            // Rule at examples/arith-isle/isle/arith.isle line 162.
-                            returns.extend(Some(v33.clone()));
-                            if returns.len() >= MAX_ISLE_RETURNS { return; }
-                        }
+    let mut v15 = C::extractor_add_returns::default();
+    C::extractor_add(ctx, arg0, &mut v15);
+    let mut v15 = v15.into_context_iter();
+    while let Some(v16) = v15.next(ctx) {
+        let mut v19 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+        &constructor_explore(ctx, &v16.0, &mut v19);
+        let mut v19 = v19.into_context_iter();
+        while let Some(v20) = v19.next(ctx) {
+            let mut v21 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+            &constructor_explore(ctx, &v16.1, &mut v21);
+            let mut v21 = v21.into_context_iter();
+            while let Some(v22) = v21.next(ctx) {
+                let mut v23 = C::constructor_add_returns::default();
+                &C::constructor_add(ctx, &v20, &v22, &mut v23);
+                let mut v23 = v23.into_context_iter();
+                while let Some(v24) = v23.next(ctx) {
+                    let mut v25 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+                    &constructor_rewrite(ctx, &v24, &mut v25);
+                    let mut v25 = v25.into_context_iter();
+                    while let Some(v26) = v25.next(ctx) {
+                        let v27 = &C::constructor_rebuild(ctx, &v26);
+                        // Rule at examples/arith-isle/isle/arith.isle line 119.
+                        returns.extend(Some(v27.clone()));
+                        if returns.len() >= MAX_ISLE_RETURNS { return; }
                     }
                 }
             }
         }
     }
-    let mut v34 = C::extractor_mul_returns::default();
-    C::extractor_mul(ctx, arg0, &mut v34);
-    let mut v34 = v34.into_context_iter();
-    while let Some(v35) = v34.next(ctx) {
-        let mut v38 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-        &constructor_explore_filtered(ctx, &v35.0, &mut v38);
-        let mut v38 = v38.into_context_iter();
-        while let Some(v39) = v38.next(ctx) {
-            let mut v40 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-            &constructor_explore_filtered(ctx, &v35.1, &mut v40);
-            let mut v40 = v40.into_context_iter();
-            while let Some(v41) = v40.next(ctx) {
-                let mut v42 = C::constructor_mul_returns::default();
-                &C::constructor_mul(ctx, &v39, &v41, &mut v42);
-                let mut v42 = v42.into_context_iter();
-                while let Some(v43) = v42.next(ctx) {
-                    let mut v44 = C::constructor_mark_explored_returns::default();
-                    &C::constructor_mark_explored(ctx, &v43, &mut v44);
-                    let mut v44 = v44.into_context_iter();
-                    while let Some(v45) = v44.next(ctx) {
-                        let mut v46 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
-                        &constructor_rewrite(ctx, &v45, &mut v46);
-                        let mut v46 = v46.into_context_iter();
-                        while let Some(v47) = v46.next(ctx) {
-                            let v48 = &C::constructor_rebuild(ctx, &v47);
-                            // Rule at examples/arith-isle/isle/arith.isle line 167.
-                            returns.extend(Some(v48.clone()));
-                            if returns.len() >= MAX_ISLE_RETURNS { return; }
-                        }
+    let mut v28 = C::extractor_mul_returns::default();
+    C::extractor_mul(ctx, arg0, &mut v28);
+    let mut v28 = v28.into_context_iter();
+    while let Some(v29) = v28.next(ctx) {
+        let mut v32 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+        &constructor_explore(ctx, &v29.0, &mut v32);
+        let mut v32 = v32.into_context_iter();
+        while let Some(v33) = v32.next(ctx) {
+            let mut v34 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+            &constructor_explore(ctx, &v29.1, &mut v34);
+            let mut v34 = v34.into_context_iter();
+            while let Some(v35) = v34.next(ctx) {
+                let mut v36 = C::constructor_mul_returns::default();
+                &C::constructor_mul(ctx, &v33, &v35, &mut v36);
+                let mut v36 = v36.into_context_iter();
+                while let Some(v37) = v36.next(ctx) {
+                    let mut v38 = ContextIterWrapper::<ConstructorVec<_>, _>::default();
+                    &constructor_rewrite(ctx, &v37, &mut v38);
+                    let mut v38 = v38.into_context_iter();
+                    while let Some(v39) = v38.next(ctx) {
+                        let v40 = &C::constructor_rebuild(ctx, &v39);
+                        // Rule at examples/arith-isle/isle/arith.isle line 124.
+                        returns.extend(Some(v40.clone()));
+                        if returns.len() >= MAX_ISLE_RETURNS { return; }
                     }
                 }
             }
@@ -467,12 +447,12 @@ pub fn constructor_explore_filtered<C: Context>(
         &constructor_explore(ctx, &v2, &mut v3);
         let mut v3 = v3.into_context_iter();
         while let Some(v4) = v3.next(ctx) {
-            // Rule at examples/arith-isle/isle/arith.isle line 181.
+            // Rule at examples/arith-isle/isle/arith.isle line 177.
             returns.extend(Some(v4));
             if returns.len() >= MAX_ISLE_RETURNS { return; }
         }
     }
-    // Rule at examples/arith-isle/isle/arith.isle line 186.
+    // Rule at examples/arith-isle/isle/arith.isle line 182.
     returns.extend(Some(arg0.clone()));
     if returns.len() >= MAX_ISLE_RETURNS { return; }
 }

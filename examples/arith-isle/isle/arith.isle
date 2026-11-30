@@ -106,37 +106,33 @@
 ;;; Explore rules control exploration and rewriting
 ;; We push exploration down to arguments and
 ;; then wrap the initial expression in a rewrite
-;; (rule 
-;;     (explore (Num n))
-;;     ;; (rewrite (Num n))
-;;     (rebuild (rewrite (Num n)))
-;; )
+(rule 
+    (explore (Num n))
+    (rebuild (rewrite (Num n)))
+)
 
-;; (rule 
-;;     (explore (Var x))
-;;     ;; (rewrite (Var x))
-;;     (rebuild (rewrite (Var x)))
-;; )
+(rule 
+    (explore (Var x))
+    (rebuild (rewrite (Var x)))
+)
 
-;; (rule
-;;     (explore (Add a b))
-;;     ;; (rewrite (Add (explore a) (explore b)))
-;;     (rebuild (rewrite (Add (explore a) (explore b))))
-;; )
+(rule
+    (explore (Add a b))
+    (rebuild (rewrite (Add (explore a) (explore b))))
+)
 
-;; (rule
-;;     (explore (Mul a b))
-;;     ;; (rewrite (Mul (explore a) (explore b)))
-;;     (rebuild (rewrite (Mul (explore a) (explore b))))
-;; )
+(rule
+    (explore (Mul a b))
+    (rebuild (rewrite (Mul (explore a) (explore b))))
+)
 
-;; ;; If we create a new child, we explore it as well.
-;; ;; This happens when we create a child we wouldn't have explored during a rewrite
-;; ;; e.g. during associativity
-;; (rule
-;;     (new_child n)
-;;     (explore n)
-;; )
+;; If we create a new child, we explore it as well.
+;; This happens when we create a child we wouldn't have explored during a rewrite
+;; e.g. during associativity
+(rule
+    (new_child n)
+    (explore n)
+)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; History aware top-down search rules
@@ -149,34 +145,34 @@
 
 (decl multi explore_filtered (Id) Id)
 
-(rule 
-    (explore (Num n))
-    (rebuild (rewrite (mark_explored (Num n))))
-)
+;; (rule 
+;;     (explore (Num n))
+;;     (rebuild (rewrite (mark_explored (Num n))))
+;; )
 
-(rule 
-    (explore (Var x))
-    (rebuild (rewrite (mark_explored (Var x))))
-)
+;; (rule 
+;;     (explore (Var x))
+;;     (rebuild (rewrite (mark_explored (Var x))))
+;; )
 
-(rule
-    (explore (Add a b))
-    (rebuild (rewrite (mark_explored (Add (explore_filtered a) (explore_filtered b)))))
-)
+;; (rule
+;;     (explore (Add a b))
+;;     (rebuild (rewrite (mark_explored (Add (explore_filtered a) (explore_filtered b)))))
+;; )
 
-(rule
-    (explore (Mul a b))
-    (rebuild (rewrite (mark_explored (Mul (explore_filtered a) (explore_filtered b)))))
-)
+;; (rule
+;;     (explore (Mul a b))
+;;     (rebuild (rewrite (mark_explored (Mul (explore_filtered a) (explore_filtered b)))))
+;; )
 
 
-;; If we create a new child, we explore it as well.
-;; This happens when we create a child we wouldn't have explored during a rewrite
-;; e.g. during associativity
-(rule
-    (new_child n)
-    (explore_filtered n)
-)
+;; ;; If we create a new child, we explore it as well.
+;; ;; This happens when we create a child we wouldn't have explored during a rewrite
+;; ;; e.g. during associativity
+;; (rule
+;;     (new_child n)
+;;     (explore_filtered n)
+;; )
 
 (rule 
     (explore_filtered n)
