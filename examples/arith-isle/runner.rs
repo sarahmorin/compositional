@@ -8,15 +8,14 @@ pub(crate) mod arith;
 pub type ConstructorVec<T> = Vec<T>;
 pub const MAX_ISLE_RETURNS: usize = 1000;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use arith::{Context, *};
 
 use compositional::ast::MinAST;
 use compositional::define_language;
-use compositional::egraph::core::{ClassId, EGraph, Node, NodeId};
+use compositional::egraph::core::{ClassId, EGraph, Node, NodeClass, NodeId};
 use compositional::egraph::language::{Language, Term};
-type Id = ClassId;
 
 use log::debug;
 
@@ -34,6 +33,45 @@ define_language! {
     }
 }
 
+impl Default for Id {
+    fn default() -> Self {
+        Id::C {
+            c: ClassId::default(),
+        }
+    }
+}
+
+impl Id {
+    pub fn class(&self) -> ClassId {
+        match self {
+            Id::C { c } => *c,
+            Id::NC { c, .. } => *c,
+        }
+    }
+
+    pub fn node(&self) -> NodeId {
+        match self {
+            Id::C { .. } => panic!("Id::C does not have a NodeId"),
+            Id::NC { n, .. } => *n,
+        }
+    }
+}
+
+impl From<NodeClass> for Id {
+    fn from(nc: NodeClass) -> Self {
+        Id::NC {
+            n: nc.node(),
+            c: nc.class(),
+        }
+    }
+}
+
+impl From<ClassId> for Id {
+    fn from(c: ClassId) -> Self {
+        Id::C { c }
+    }
+}
+
 pub struct Metrics {
     pub num_nodes: usize,
     pub num_classes: usize,
@@ -43,6 +81,7 @@ pub struct Metrics {
 
 pub struct IsleRunner {
     pub egraph: EGraph<Arith, MinAST>,
+    pub explored: HashSet<NodeClass>,
     pub metrics: Metrics,
 }
 
@@ -50,6 +89,7 @@ impl IsleRunner {
     pub fn new() -> Self {
         IsleRunner {
             egraph: EGraph::new(MinAST),
+            explored: HashSet::new(),
             metrics: Metrics {
                 num_nodes: 0,
                 num_classes: 0,
@@ -66,7 +106,10 @@ impl IsleRunner {
 
     pub fn add_term(&mut self, term: &Term<Arith>) -> Id {
         let (id, _) = self.egraph.add_term(term);
-        id.class()
+        Id::NC {
+            n: id.node(),
+            c: id.class(),
+        }
     }
 
     fn refresh_metrics(&mut self) {
@@ -94,6 +137,9 @@ impl IsleRunner {
     }
 }
 
+/// Context implements the external extractors/constructors we need for ISLE to actually store things
+/// in the egraph. We also include some helper methods to allow an ISLE program to place ceertain
+/// egraph operations like union and rebuild.
 impl Context for IsleRunner {
     type extractor_num_returns = ContextIterWrapper<Vec<u32>, Self>;
     type constructor_num_returns = ContextIterWrapper<[Id; 1], Self>;
@@ -104,10 +150,10 @@ impl Context for IsleRunner {
     type extractor_mul_returns = ContextIterWrapper<Vec<(Id, Id)>, Self>;
     type constructor_mul_returns = ContextIterWrapper<[Id; 1], Self>;
 
-    fn extractor_num(&mut self, arg0: Id, returns: &mut Self::extractor_num_returns) -> () {
+    fn extractor_num(&mut self, arg0: &arith::Id, returns: &mut Self::extractor_num_returns) -> () {
         debug!("extractor_num: arg0={:?}", arg0);
-        self.visit_class(arg0);
-        let class = self.egraph.class(arg0);
+        self.visit_class(arg0.class());
+        let class = self.egraph.class(arg0.class());
         for node_id in &class.nodes {
             let node = self.egraph.get_node(*node_id);
             match &node.root {
@@ -124,16 +170,16 @@ impl Context for IsleRunner {
         let (id, added) = self.egraph.add_node(Node::new(Arith::Num(arg0), vec![]));
         if added {
             debug!("constructor_num: added new node");
-            constructor_new_child(self, id.class(), &mut Vec::new());
+            constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
         debug!("constructor_num: arg0={}", arg0);
-        returns[0] = id.class();
+        returns[0] = Id::from(id);
     }
 
-    fn extractor_var(&mut self, arg0: Id, returns: &mut Self::extractor_var_returns) -> () {
+    fn extractor_var(&mut self, arg0: &Id, returns: &mut Self::extractor_var_returns) -> () {
         debug!("extractor_var: arg0={:?}", arg0);
-        self.visit_class(arg0);
-        let class = self.egraph.class(arg0);
+        self.visit_class(arg0.class());
+        let class = self.egraph.class(arg0.class());
         for node_id in &class.nodes {
             let node = self.egraph.get_node(*node_id);
             match &node.root {
@@ -150,15 +196,15 @@ impl Context for IsleRunner {
         let (id, added) = self.egraph.add_node(Node::new(Arith::Var(arg0), vec![]));
         if added {
             debug!("constructor_var: added new node");
-            constructor_new_child(self, id.class(), &mut Vec::new());
+            constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
-        returns[0] = id.class();
+        returns[0] = Id::from(id);
     }
 
-    fn extractor_add(&mut self, arg0: Id, returns: &mut Self::extractor_add_returns) -> () {
+    fn extractor_add(&mut self, arg0: &Id, returns: &mut Self::extractor_add_returns) -> () {
         debug!("extractor_add: arg0={:?}", arg0);
-        self.visit_class(arg0);
-        let nodes = self.egraph.class(arg0).nodes.clone();
+        self.visit_class(arg0.class());
+        let nodes = self.egraph.class(arg0.class()).nodes.clone();
         for node_id in nodes {
             let node = self.egraph.get_node(node_id);
             match &node.root {
@@ -167,7 +213,7 @@ impl Context for IsleRunner {
                         "extractor_add: found Add({:?}, {:?})",
                         node.children[0], node.children[1]
                     );
-                    returns.push((node.children[0], node.children[1]));
+                    returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
                 }
                 _ => {}
             }
@@ -176,25 +222,25 @@ impl Context for IsleRunner {
 
     fn constructor_add(
         &mut self,
-        arg0: Id,
-        arg1: Id,
+        arg0: &Id,
+        arg1: &Id,
         returns: &mut Self::constructor_add_returns,
     ) -> () {
         debug!("constructor_add: arg0={:?}, arg1={:?}", arg0, arg1);
         let (id, added) = self
             .egraph
-            .add_node(Node::new(Arith::Add, vec![arg0, arg1]));
+            .add_node(Node::new(Arith::Add, vec![arg0.class(), arg1.class()]));
         if added {
             debug!("constructor_add: added new node");
-            constructor_new_child(self, id.class(), &mut Vec::new());
+            constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
-        returns[0] = id.class();
+        returns[0] = Id::from(id);
     }
 
-    fn extractor_mul(&mut self, arg0: Id, returns: &mut Self::extractor_mul_returns) -> () {
+    fn extractor_mul(&mut self, arg0: &Id, returns: &mut Self::extractor_mul_returns) -> () {
         debug!("extractor_mul: arg0={:?}", arg0);
-        self.visit_class(arg0);
-        let class = self.egraph.class(arg0);
+        self.visit_class(arg0.class());
+        let class = self.egraph.class(arg0.class());
         for node_id in &class.nodes {
             let node = self.egraph.get_node(*node_id);
             match &node.root {
@@ -203,7 +249,7 @@ impl Context for IsleRunner {
                         "extractor_mul: found Mul({:?}, {:?})",
                         node.children[0], node.children[1]
                     );
-                    returns.push((node.children[0], node.children[1]));
+                    returns.push((Id::from(node.children[0]), Id::from(node.children[1])));
                 }
                 _ => {}
             }
@@ -212,25 +258,35 @@ impl Context for IsleRunner {
 
     fn constructor_mul(
         &mut self,
-        arg0: Id,
-        arg1: Id,
+        arg0: &Id,
+        arg1: &Id,
         returns: &mut Self::constructor_mul_returns,
     ) -> () {
         debug!("constructor_mul: arg0={:?}, arg1={:?}", arg0, arg1);
         let (id, added) = self
             .egraph
-            .add_node(Node::new(Arith::Mul, vec![arg0, arg1]));
+            .add_node(Node::new(Arith::Mul, vec![arg0.class(), arg1.class()]));
         if added {
             debug!("constructor_mul: added new node");
-            constructor_new_child(self, id.class(), &mut Vec::new());
+            constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
-        returns[0] = id.class();
+        returns[0] = Id::from(id);
     }
 
-    fn constructor_union(&mut self, arg0: Id, arg1: Id) -> Id {
+    /// Helper method to perform a union of two classes in the e-graph.
+    /// This is used by the ISLE program to merge equivalent expressions.
+    /// Without this, rules just invoke other rules but never actually merge anything in the e-graph.
+    fn constructor_union(&mut self, arg0: &Id, arg1: &Id) -> Id {
         debug!("constructor_union: arg0={:?}, arg1={:?}", arg0, arg1);
-        let _merged = self.egraph.union(arg0, arg1);
-        self.egraph.find(arg0)
+        let _merged = self.egraph.union(arg0.class(), arg1.class());
+        Id::from(self.egraph.find(arg0.class()))
+    }
+
+    /// Helper method to perform a rebuild of the e-graph.
+    fn constructor_rebuild(&mut self, arg0: &Id) -> Id {
+        debug!("constructor_rebuild: arg0={:?}", arg0);
+        self.egraph.rebuild();
+        Id::from(self.egraph.find(arg0.class()))
     }
 }
 
@@ -238,7 +294,7 @@ impl IsleRunner
 where
     Self: Context,
 {
-    pub fn run(&mut self, root: Id) {
-        constructor_explore(self, root, &mut Vec::new());
+    pub fn run(&mut self, root: &Id) {
+        constructor_explore(self, &root, &mut Vec::new());
     }
 }

@@ -1,64 +1,58 @@
+;; Basic types for the Arith language and E-graph operations
 (type ClassId (primitive ClassId))
 (type NodeId (primitive NodeId))
+(type Id (enum
+    (C (c ClassId))
+    (NC (n NodeId) (c ClassId))
+))
+
+;; (convert Id ClassId id_to_class)
+;; (decl id_to_class (Id) ClassId)
+;; (rule (id_to_class (Id.C c)) c)
+;; (rule (id_to_class (Id.NC n c)) c)
+
+;; (convert ClassId Id class_to_id)
+;; (decl class_to_id (ClassId) Id)
+;; (rule (class_to_id c) (Id.C c))
+
 (type str (primitive String))
 
-(decl multi Num (u32) ClassId)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Arith Language 
+(decl multi Num (u32) Id)
 (extern extractor Num extractor_num)
 (extern constructor Num constructor_num)
 
-(decl multi Var (str) ClassId)
+(decl multi Var (str) Id)
 (extern extractor Var extractor_var)
 (extern constructor Var constructor_var)
 
-(decl multi Add (ClassId ClassId) ClassId)
+(decl multi Add (Id Id) Id)
 (extern extractor Add extractor_add)
 (extern constructor Add constructor_add)
 
-(decl multi Mul (ClassId ClassId) ClassId)
+(decl multi Mul (Id Id) Id)
 (extern extractor Mul extractor_mul)
 (extern constructor Mul constructor_mul)
 
-;; Search control
-;; (decl pure node_class (NodeId) ClassId)
-;; (extern extractor node_class extractor_node_class)
-;; (extern constructor node_class constructor_node_class)
-;; (decl pure multi class_nodes (ClassId) NodeId)
-;; (extern extractor class_nodes extractor_class_nodes)
-;; (extern constructor class_nodes constructor_class_nodes)
-
-(decl union (ClassId ClassId) ClassId)
-;; (extern extractor union extractor_union)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; E-graph specific operations
+(decl union (Id Id) Id)
 (extern constructor union constructor_union)
 
-(decl multi new_child (ClassId) ClassId)
-(decl multi explore (ClassId) ClassId)
-(decl multi rewrite (ClassId) ClassId)
+(decl rebuild (Id) Id)
+(extern constructor rebuild constructor_rebuild)
 
 
-;;; Top-down rules
-;;; Explore rules control exploration and rewriting
-;; We push exploration down to arguments and
-;; then wrap the initial expression in a rewrite
-(rule 
-    (explore (Num n))
-    (rewrite (Num n))
-)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Search control operators
 
-(rule 
-    (explore (Var x))
-    (rewrite (Var x))
-)
+(decl multi new_child (Id) Id)
+(decl multi explore (Id) Id)
+(decl multi rewrite (Id) Id)
+;; (decl pure partial unexplored (ClassId) ClassId)
 
-(rule
-    (explore (Add a b))
-    (rewrite (Add (explore a) (explore b)))
-)
-
-(rule
-    (explore (Mul a b))
-    (rewrite (Mul (explore a) (explore b)))
-)
-
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Rewrite rules encode the actual equivalences, using the rewrite top-level wrapper
 (rule
     (rewrite id)
@@ -107,8 +101,81 @@
     (union (Mul a (Add b c)) (Add (Mul a b) (Mul a c)))
 )
 
-;; new nodes get explored
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;; Simple Top-down Search rules
+;;; Explore rules control exploration and rewriting
+;; We push exploration down to arguments and
+;; then wrap the initial expression in a rewrite
+;; (rule 
+;;     (explore (Num n))
+;;     ;; (rewrite (Num n))
+;;     (rebuild (rewrite (Num n)))
+;; )
+
+;; (rule 
+;;     (explore (Var x))
+;;     ;; (rewrite (Var x))
+;;     (rebuild (rewrite (Var x)))
+;; )
+
+;; (rule
+;;     (explore (Add a b))
+;;     ;; (rewrite (Add (explore a) (explore b)))
+;;     (rebuild (rewrite (Add (explore a) (explore b))))
+;; )
+
+;; (rule
+;;     (explore (Mul a b))
+;;     ;; (rewrite (Mul (explore a) (explore b)))
+;;     (rebuild (rewrite (Mul (explore a) (explore b))))
+;; )
+
+;; ;; If we create a new child, we explore it as well.
+;; ;; This happens when we create a child we wouldn't have explored during a rewrite
+;; ;; e.g. during associativity
+;; (rule
+;;     (new_child n)
+;;     (explore n)
+;; )
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; History aware top-down search rules
+;; This search is aware of previous exploration calls and will avoid revisiting already explored classes.
+(decl multi filter_explored (Id) Id)
+(extern constructor filter_explored constructor_filter_explored)
+
+(rule 
+    (explore (Num n))
+    ;; (if (filter_explored (Num n)))
+    ;; (rewrite (Num n))
+    (rebuild (rewrite (filter_explored (Num n))))
+)
+
+(rule 
+    (explore (Var x))
+    ;; (if (filter_explored (Var x)))
+    ;; (rewrite (Var x))
+    (rebuild (rewrite (filter_explored (Var x))))
+)
+
+(rule
+    (explore (Add a b))
+    ;; (if (filter_explored (Add a b)))
+    ;; (rewrite (Add (explore a) (explore b)))
+    (rebuild (rewrite (filter_explored (Add (explore a) (explore b)))))
+)
+
+(rule
+    (explore (Mul a b))
+    ;; (if (filter_explored (Mul a b)))
+    ;; (rewrite (Mul (explore a) (explore b)))
+    (rebuild (rewrite (filter_explored (Mul (explore a) (explore b)))))
+)
+
+;; If we create a new child, we explore it as well.
+;; This happens when we create a child we wouldn't have explored during a rewrite
+;; e.g. during associativity
 (rule
     (new_child n)
-    (explore n)
+    (explore (filter_explored n))
 )

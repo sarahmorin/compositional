@@ -22,7 +22,10 @@ fn main() {
 
     // Compile all ISLE files in the `isle` directory
     compile_isle_dir("examples/arith-isle/isle").unwrap();
+    run_isle_example(replay_path);
+}
 
+fn run_isle_example(replay_path: Option<String>) {
     // Create a new Isle runner
     let mut runner = runner::IsleRunner::new();
     if replay_path.is_some() {
@@ -39,7 +42,7 @@ fn main() {
     println!("Total classes: {}", runner.egraph.num_classes());
 
     // Run the ISLE program
-    runner.run(id);
+    runner.run(&id);
 
     // Print the result
     println!("EGraph after running ISLE:");
@@ -49,9 +52,12 @@ fn main() {
     if let Some(path) = replay_path {
         let trace = runner.egraph.take_recording().unwrap();
         println!("Recorded {} events", trace.len());
-        let view = ReplayView::new()
-            .display_labels()
-            .class_label(|_, data: Option<&(NodeId, usize)>| data.map(|(_, cost)| format!("cost {cost}")));
+        let view =
+            ReplayView::new()
+                .display_labels()
+                .class_label(|_, data: Option<&(NodeId, usize)>| {
+                    data.map(|(_, cost)| format!("cost {cost}"))
+                });
         let opts = PlayerOptions {
             title: "arith-isle: Add(x, Add(1, 2))".into(),
             ..PlayerOptions::default()
