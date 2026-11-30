@@ -144,38 +144,46 @@
 (decl multi filter_explored (Id) Id)
 (extern constructor filter_explored constructor_filter_explored)
 
+(decl multi mark_explored (Id) Id)
+(extern constructor mark_explored constructor_mark_explored)
+
+(decl multi explore_filtered (Id) Id)
+
 (rule 
     (explore (Num n))
-    ;; (if (filter_explored (Num n)))
-    ;; (rewrite (Num n))
-    (rebuild (rewrite (filter_explored (Num n))))
+    (rebuild (rewrite (mark_explored (Num n))))
 )
 
 (rule 
     (explore (Var x))
-    ;; (if (filter_explored (Var x)))
-    ;; (rewrite (Var x))
-    (rebuild (rewrite (filter_explored (Var x))))
+    (rebuild (rewrite (mark_explored (Var x))))
 )
 
 (rule
     (explore (Add a b))
-    ;; (if (filter_explored (Add a b)))
-    ;; (rewrite (Add (explore a) (explore b)))
-    (rebuild (rewrite (filter_explored (Add (explore a) (explore b)))))
+    (rebuild (rewrite (mark_explored (Add (explore_filtered a) (explore_filtered b)))))
 )
 
 (rule
     (explore (Mul a b))
-    ;; (if (filter_explored (Mul a b)))
-    ;; (rewrite (Mul (explore a) (explore b)))
-    (rebuild (rewrite (filter_explored (Mul (explore a) (explore b)))))
+    (rebuild (rewrite (mark_explored (Mul (explore_filtered a) (explore_filtered b)))))
 )
+
 
 ;; If we create a new child, we explore it as well.
 ;; This happens when we create a child we wouldn't have explored during a rewrite
 ;; e.g. during associativity
 (rule
     (new_child n)
+    (explore_filtered n)
+)
+
+(rule 
+    (explore_filtered n)
     (explore (filter_explored n))
+)
+
+(rule 
+    (explore_filtered n)
+    n
 )

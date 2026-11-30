@@ -35,9 +35,7 @@ define_language! {
 
 impl Default for Id {
     fn default() -> Self {
-        Id::C {
-            c: ClassId::default(),
-        }
+        panic!("Id::default() should not be called directly");
     }
 }
 
@@ -135,6 +133,17 @@ impl IsleRunner {
         *self.metrics.class_visits.entry(class_id).or_insert(0) += 1;
         self.egraph.focus_class(class_id);
     }
+
+    pub fn visit(&mut self, id: &Id) {
+        match id {
+            Id::C { c } => self.visit_class(*c),
+            Id::NC { n, c } => {
+                self.visit_node(*n);
+                self.visit_class(*c);
+                // self.explored.insert(NodeClass::new(*n, *c));
+            }
+        }
+    }
 }
 
 /// Context implements the external extractors/constructors we need for ISLE to actually store things
@@ -142,17 +151,19 @@ impl IsleRunner {
 /// egraph operations like union and rebuild.
 impl Context for IsleRunner {
     type extractor_num_returns = ContextIterWrapper<Vec<u32>, Self>;
-    type constructor_num_returns = ContextIterWrapper<[Id; 1], Self>;
+    type constructor_num_returns = ContextIterWrapper<Vec<Id>, Self>;
     type extractor_var_returns = ContextIterWrapper<Vec<String>, Self>;
-    type constructor_var_returns = ContextIterWrapper<[Id; 1], Self>;
+    type constructor_var_returns = ContextIterWrapper<Vec<Id>, Self>;
     type extractor_add_returns = ContextIterWrapper<Vec<(Id, Id)>, Self>;
-    type constructor_add_returns = ContextIterWrapper<[Id; 1], Self>;
+    type constructor_add_returns = ContextIterWrapper<Vec<Id>, Self>;
     type extractor_mul_returns = ContextIterWrapper<Vec<(Id, Id)>, Self>;
-    type constructor_mul_returns = ContextIterWrapper<[Id; 1], Self>;
+    type constructor_mul_returns = ContextIterWrapper<Vec<Id>, Self>;
+    type constructor_filter_explored_returns = ContextIterWrapper<Vec<Id>, Self>;
+    type constructor_mark_explored_returns = ContextIterWrapper<Vec<Id>, Self>;
 
     fn extractor_num(&mut self, arg0: &arith::Id, returns: &mut Self::extractor_num_returns) -> () {
         debug!("extractor_num: arg0={:?}", arg0);
-        self.visit_class(arg0.class());
+        self.visit(arg0);
         let class = self.egraph.class(arg0.class());
         for node_id in &class.nodes {
             let node = self.egraph.get_node(*node_id);
@@ -167,18 +178,22 @@ impl Context for IsleRunner {
     }
 
     fn constructor_num(&mut self, arg0: u32, returns: &mut Self::constructor_num_returns) -> () {
+        debug!("constructor_num: arg0={}", arg0);
         let (id, added) = self.egraph.add_node(Node::new(Arith::Num(arg0), vec![]));
         if added {
-            debug!("constructor_num: added new node");
+            debug!(
+                "constructor_num: inserted node Num({}) with id {:?}",
+                arg0.clone(),
+                id
+            );
             constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
-        debug!("constructor_num: arg0={}", arg0);
-        returns[0] = Id::from(id);
+        returns.push(Id::from(id));
     }
 
     fn extractor_var(&mut self, arg0: &Id, returns: &mut Self::extractor_var_returns) -> () {
         debug!("extractor_var: arg0={:?}", arg0);
-        self.visit_class(arg0.class());
+        self.visit(arg0);
         let class = self.egraph.class(arg0.class());
         for node_id in &class.nodes {
             let node = self.egraph.get_node(*node_id);
@@ -193,17 +208,24 @@ impl Context for IsleRunner {
     }
 
     fn constructor_var(&mut self, arg0: String, returns: &mut Self::constructor_var_returns) -> () {
-        let (id, added) = self.egraph.add_node(Node::new(Arith::Var(arg0), vec![]));
+        debug!("constructor_var: arg0={}", arg0);
+        let (id, added) = self
+            .egraph
+            .add_node(Node::new(Arith::Var(arg0.clone()), vec![]));
         if added {
-            debug!("constructor_var: added new node");
+            debug!(
+                "constructor_var: inserted node Var({}) with id {:?}",
+                arg0.clone(),
+                id
+            );
             constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
-        returns[0] = Id::from(id);
+        returns.push(Id::from(id));
     }
 
     fn extractor_add(&mut self, arg0: &Id, returns: &mut Self::extractor_add_returns) -> () {
         debug!("extractor_add: arg0={:?}", arg0);
-        self.visit_class(arg0.class());
+        self.visit(arg0);
         let nodes = self.egraph.class(arg0.class()).nodes.clone();
         for node_id in nodes {
             let node = self.egraph.get_node(node_id);
@@ -231,15 +253,20 @@ impl Context for IsleRunner {
             .egraph
             .add_node(Node::new(Arith::Add, vec![arg0.class(), arg1.class()]));
         if added {
-            debug!("constructor_add: added new node");
+            debug!(
+                "constructor_add: inserted node Add({:?}, {:?}) with id {:?}",
+                arg0.clone(),
+                arg1.clone(),
+                id
+            );
             constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
-        returns[0] = Id::from(id);
+        returns.push(Id::from(id));
     }
 
     fn extractor_mul(&mut self, arg0: &Id, returns: &mut Self::extractor_mul_returns) -> () {
         debug!("extractor_mul: arg0={:?}", arg0);
-        self.visit_class(arg0.class());
+        self.visit(arg0);
         let class = self.egraph.class(arg0.class());
         for node_id in &class.nodes {
             let node = self.egraph.get_node(*node_id);
@@ -267,10 +294,15 @@ impl Context for IsleRunner {
             .egraph
             .add_node(Node::new(Arith::Mul, vec![arg0.class(), arg1.class()]));
         if added {
-            debug!("constructor_mul: added new node");
+            debug!(
+                "constructor_mul: inserted node Mul({:?}, {:?}) with id {:?}",
+                arg0.clone(),
+                arg1.clone(),
+                id
+            );
             constructor_new_child(self, &Id::from(id), &mut Vec::new());
         }
-        returns[0] = Id::from(id);
+        returns.push(Id::from(id));
     }
 
     /// Helper method to perform a union of two classes in the e-graph.
@@ -278,7 +310,31 @@ impl Context for IsleRunner {
     /// Without this, rules just invoke other rules but never actually merge anything in the e-graph.
     fn constructor_union(&mut self, arg0: &Id, arg1: &Id) -> Id {
         debug!("constructor_union: arg0={:?}, arg1={:?}", arg0, arg1);
-        let _merged = self.egraph.union(arg0.class(), arg1.class());
+        let merged = self.egraph.union(arg0.class(), arg1.class());
+        if merged {
+            debug!(
+                "constructor_union: merged classes {:?} and {:?}",
+                arg0.class(),
+                arg1.class()
+            );
+            // remove parents of merged class from explored set, since they may now be able to explore new nodes
+            let merged_class = self.egraph.find(arg0.class());
+            let parents = self.egraph.class(merged_class).parents.clone();
+            for parent in parents {
+                if self.explored.remove(&parent) {
+                    debug!(
+                        "constructor_union: removed parent class {:?} from explored set",
+                        parent
+                    );
+                }
+            }
+        } else {
+            debug!(
+                "constructor_union: classes {:?} and {:?} were already merged",
+                arg0.class(),
+                arg1.class()
+            );
+        }
         Id::from(self.egraph.find(arg0.class()))
     }
 
@@ -287,6 +343,71 @@ impl Context for IsleRunner {
         debug!("constructor_rebuild: arg0={:?}", arg0);
         self.egraph.rebuild();
         Id::from(self.egraph.find(arg0.class()))
+    }
+
+    fn constructor_filter_explored(
+        &mut self,
+        arg0: &Id,
+        returns: &mut Self::constructor_filter_explored_returns,
+    ) {
+        debug!("constructor_filter_explored: arg0={:?}", arg0);
+        match arg0 {
+            Id::C { c: _ } => {
+                debug!("constructor_filter_explored: arg0 is a class, filtering nodes");
+                for node_id in &self.egraph.class(arg0.class()).nodes {
+                    let node_class = NodeClass::new(*node_id, arg0.class());
+                    if !self.explored.contains(&node_class) {
+                        debug!(
+                            "constructor_filter_explored: node {:?} is not explored, returning",
+                            node_class
+                        );
+                        returns.push(Id::from(node_class));
+                    } else {
+                        debug!(
+                            "constructor_filter_explored: node {:?} is explored, skipping",
+                            node_class
+                        );
+                    }
+                }
+            }
+            Id::NC { n, c } => {
+                debug!(
+                    "constructor_filter_explored: arg0 is a node with class {:?}, checking if explored",
+                    c
+                );
+                if !self.explored.contains(&NodeClass::new(*n, *c)) {
+                    debug!("constructor_filter_explored: arg0 is not explored, returning arg0");
+                    returns.push(arg0.clone());
+                } else {
+                    debug!("constructor_filter_explored: arg0 is explored, returning empty");
+                }
+            }
+        }
+    }
+
+    fn constructor_mark_explored(
+        &mut self,
+        arg0: &Id,
+        returns: &mut Self::constructor_mark_explored_returns,
+    ) -> () {
+        // debug!("constructor_mark_explored: arg0={:?}", arg0);
+        match arg0 {
+            Id::C { c: _ } => {
+                debug!(
+                    "constructor_mark_explored: arg0={:?} is a class, cannot mark as explored",
+                    arg0
+                );
+            }
+            Id::NC { n, c } => {
+                let node_class = NodeClass::new(*n, *c);
+                debug!(
+                    "constructor_mark_explored: marking {:?} as explored",
+                    node_class
+                );
+                self.explored.insert(node_class);
+            }
+        }
+        returns.push(arg0.clone());
     }
 }
 
