@@ -81,7 +81,46 @@ where
     // so following best nodes can never cycle.
     fn unfold(&self, choice: &HashMap<ClassId, NodeId>, class: ClassId) -> Term<L> {
         let node = self.get_node(choice[&self.find(class)]);
-        let children = node.children.iter().map(|&c| self.unfold(choice, c)).collect();
+        let children = node
+            .children
+            .iter()
+            .map(|&c| self.unfold(choice, c))
+            .collect();
         Term::new(node.root.clone(), children)
     }
 }
+
+// pub struct MinASTExplored;
+// impl<L> Analysis<L> for MinASTExplored
+// where
+//     L: Language,
+// {
+//     type Data = (NodeId, usize, HashMap<NodeId, bool>); // (cost, explored_nodes)
+
+//     fn make(egraph: &mut EGraph<L, Self>, enode: &Node<L>, id: NodeId) -> Self::Data {
+//         let mut explored_nodes = HashMap::new();
+//         explored_nodes.insert(id, false); // Mark the current node as unexplored
+//         let cost: usize = enode.children.iter().fold(1, |sum: usize, child_id| {
+//             let child_cost = egraph.class(*child_id).data.0;
+//             sum.saturating_add(child_cost)
+//         });
+//         (id, cost, explored_nodes)
+//     }
+
+//     fn merge(&mut self, a: &mut Self::Data, b: Self::Data) -> (bool, bool) {
+//         let mut explored_nodes = a.2.clone();
+//         for (node_id, explored) in b.2 {
+//             let existing = explored_nodes.entry(node_id).or_insert(explored);
+//             *existing = *existing && explored;
+//         }
+//         // Keep the node with the smaller cost. If costs are equal, keep the existing one.
+//         if a.1 < b.1 {
+//             (false, true)
+//         } else if a.1 == b.1 {
+//             (false, false)
+//         } else {
+//             *a = b;
+//             (true, false)
+//         }
+//     }
+// }

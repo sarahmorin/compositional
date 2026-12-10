@@ -38,16 +38,14 @@ fn run_isle_example(replay_path: Option<String>) {
 
     // Print the e-graph before running ISLE
     println!("EGraph before running ISLE:");
-    println!("Total nodes: {}", runner.egraph.num_nodes());
-    println!("Total classes: {}", runner.egraph.num_classes());
+    runner.print_metrics();
 
     // Run the ISLE program
     runner.run(&id);
 
     // Print the result
     println!("EGraph after running ISLE:");
-    println!("Total nodes: {}", runner.egraph.num_nodes());
-    println!("Total classes: {}", runner.egraph.num_classes());
+    runner.print_metrics();
 
     if let Some(path) = replay_path {
         let trace = runner.egraph.take_recording().unwrap();

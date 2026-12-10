@@ -40,7 +40,7 @@
 (decl union (Id Id) Id)
 (extern constructor union constructor_union)
 
-(decl rebuild (Id) Id)
+(decl rebuild (I) Id)
 (extern constructor rebuild constructor_rebuild)
 
 
